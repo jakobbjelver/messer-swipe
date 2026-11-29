@@ -50,6 +50,35 @@ rest of the design leans on: whatever an issue body says, the process holding it
 
 One file, two forms: `brief.md` for the human and `brief.json` for the applier.
 
+The brief is a two-minute read, not a report. It has a fixed shape and a 90-line cap:
+
+1. **Header** — deployed version, `develop`→`master` distance, CI, inbox, advisories, and whether the
+   run wrote anything.
+2. **Done since last brief** — what actually happened (comments, closes, pushes, releases), from
+   GitHub and `git log`, not from the model's intentions. A read-only run says so.
+3. **What's next** — the decisions that need Jakob, as `D1`, `D2`, `D2a`… Each carries one
+   recommendation, one evidence line, and a reply verb (`D1 go` / `D1 no` / `D1 hold`). One
+   recommendation, never a menu. Unresolved ids keep their number and age across days.
+4. **Issues & discussions** — the external queue: new, confirmed, reproduced, waiting on a reporter,
+   quiet. The old "Already fixed", "Duplicates" and "Waiting on them" sections are states here,
+   not sections.
+5. **Internal & rot watch** — release, CI, dependencies, advisories, docs drift, repo drift, scheduled
+   workflows that never ran. Every row has an owner: `D<n>` (needs Jakob), `A<n>` (agent may do it
+   without a design call), `watch` (no action), or `them` (waiting on someone). No orphan FYI.
+
+The full contract and an example live in the maintainer skill's `references/triage-brief.md`; this
+document is the public description, not the source of truth for the prompt.
+
+The carry-over state is `~/Artifacts/messer-swipe/triage/decisions.json` (`TRIAGE_DECISIONS`
+overrides). It holds every `D` id with its status (`open`, `approved`, `done`, `dropped`, `hold`),
+age and note. The brief is a view of it, so an open decision survives a quiet GitHub day, a truncated
+previous output or a new chat. `scripts/triage/decisions.mjs list --open` reads it;
+`set D1 done --note "…"` closes one with proof. An id is never reused.
+
+A reply is one line: `D1 go` applies that decision's recommendation, `D1 no` drops it, `D1 hold`
+keeps it. An `issue` decision goes through `apply.mjs`; a `work` decision is code on `develop`; a
+`call` decision is recorded and needs no code.
+
 ```json
 {
   "generatedAt": "2026-11-20T06:15:00.000Z",
@@ -60,6 +89,8 @@ One file, two forms: `brief.md` for the human and `brief.json` for the applier.
       "issue": 100,
       "title": "Exclude libraries",
       "recommendation": "close — already shipped in 2.0",
+      "kind": "issue",
+      "domain": "users",
       "actions": [
         { "type": "comment", "body": "Shipped in 2.0: Settings → Admin → Libraries." },
         { "type": "close", "reason": "completed" }
@@ -69,8 +100,10 @@ One file, two forms: `brief.md` for the human and `brief.json` for the applier.
 }
 ```
 
-Allowed actions: `label` (a name from the taxonomy), `comment` (≤ 12 lines, ≤ 2000 chars), `close`
-(`completed` or `not planned`), `reopen`. Nothing else exists.
+`kind` is `issue` (handled by `apply.mjs`), `work` (code maintenance in the attached session), or
+`call` (a product/design decision). Only `issue` items belong in the applier. Allowed actions: `label`
+(a name from the taxonomy), `comment` (≤ 12 lines, ≤ 2000 chars), `close` (`completed` or `not
+planned`), `reopen`. Nothing else exists.
 
 ### Approval and apply
 
@@ -85,6 +118,12 @@ Allowed actions: `label` (a name from the taxonomy), `comment` (≤ 12 lines, �
 
 Run it with `--dry-run` first. It prints the plan and touches nothing.
 
+On a real run it appends one line per applied item to
+`~/Artifacts/messer-swipe/triage/applied.jsonl` (`TRIAGE_LEDGER` overrides the path). The applier and
+Jakob share one `gh` login, so the next brief reads this ledger to say which writes came from the
+applier rather than from Jakob's own hands. The ledger holds ids, issues and action types — never a
+comment body.
+
 ### Why the split matters
 
 An issue body is attacker-controlled text. If the same process both reads it and holds a write token,
@@ -92,6 +131,18 @@ An issue body is attacker-controlled text. If the same process both reads it and
 read (the fetcher has no write call), and the writing stage only sees an action list a human approved
 (the applier never reads a body). The residual risk is a human skimming an approval — which is why a
 drafted comment is capped at 12 lines.
+
+### The maintenance lane (when enabled)
+
+Triage reads untrusted issue text and writes nothing. A separate maintenance lane may run on trusted
+input only — the repo, sensors, CI — and is capped at Lane A work: patch/minor dependency updates,
+non-breaking audit fixes, CI/docs/dead-code/test repairs, and a bug fix only when a failing test
+reproduces it. It works on `develop`, never `master`, at most 10 files / 300 lines, with
+`npm run check` green and a local ledger entry for every action.
+
+Issue replies, labels, closes, releases, user-visible changes, dependency majors, schema/auth/billing/
+API changes and product/design calls stay approval-only. The full envelope is in the maintainer
+skill's `references/autonomy.md`.
 
 ## Secrets
 

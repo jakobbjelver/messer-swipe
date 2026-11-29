@@ -9,14 +9,22 @@
  * state and timestamp — so a report crafted to look like an instruction cannot
  * reach a write. Every refusal below is deliberate; do not soften one to make a
  * run go through.
+ *
+ * On success it appends one local audit line per applied item to
+ * ~/Artifacts/messer-swipe/triage/applied.jsonl (TRIAGE_LEDGER overrides).
+ * The ledger is not GitHub and never holds a comment body.
  */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 
 const REPO = process.env.GITHUB_REPOSITORY || "jakobbjelver/messer-swipe";
 const MAX_COMMENT_LINES = 12;
 const MAX_COMMENT_CHARS = 2000;
 const MAX_BRIEF_AGE_MS = 7 * 86_400_000;
+const LEDGER = process.env.TRIAGE_LEDGER
+  || join(homedir(), "Artifacts", "messer-swipe", "triage", "applied.jsonl");
 
 const LABELS = new Set([
   "bug", "enhancement", "question", "duplicate", "documentation", "released",
@@ -150,4 +158,33 @@ for (const item of planned) {
   applied.push({ id: item.id, issue: item.issue, actions: performed });
 }
 
-process.stdout.write(`${JSON.stringify({ applied, refused: [], dryRun }, null, 2)}\n`);
+// The ledger is local, not GitHub: it exists so the next brief can say which
+// writes came from this applier rather than from Jakob's own hands.
+let ledgerError = null;
+if (!dryRun && applied.length > 0) {
+  try {
+    mkdirSync(dirname(LEDGER), { recursive: true });
+    const at = new Date().toISOString();
+    for (const item of applied) {
+      const actions = item.actions.map(({ type, name, reason }) => ({
+        type,
+        ...(name ? { name } : {}),
+        ...(reason ? { reason } : {}),
+      }));
+      appendFileSync(
+        LEDGER,
+        `${JSON.stringify({ at, brief: brief.generatedAt, id: item.id, issue: item.issue, actions })}\n`,
+      );
+    }
+  } catch (error) {
+    ledgerError = error.message;
+  }
+}
+
+process.stdout.write(`${JSON.stringify({
+  applied,
+  refused: [],
+  dryRun,
+  ledger: dryRun ? null : LEDGER,
+  ledgerError,
+}, null, 2)}\n`);
