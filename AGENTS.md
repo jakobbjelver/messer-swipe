@@ -86,7 +86,9 @@ cannot resolve Docker service names.
 13. **The agent surface is `/api/v1`, and it calls services — never the app's own HTTP API.** Every
     handler is wrapped in `agentRoute(scope, action, …)` from `src/lib/agent/route.ts`, which owns the
     bearer check, the envelope and the audit row; `bin/messer-swipe.mjs` is the only client shipped
-    here, and the token it uses is minted by the container at first admin login. The UI's `/api/*`
+    here, and the token it uses is minted by the container at first admin login. Tokens are managed by
+    the CLI (`messer-swipe token list|create|revoke`) over `/api/v1/tokens` at admin scope — there is no
+    browser route and no settings block for them. The UI's `/api/*`
     stays private; a new capability means a new `/api/v1` handler, not a second implementation.
 
 ## Working rules
