@@ -12,20 +12,22 @@ updates:
       timezone: "America/New_York"
     # REDUCED from 5 to 3 to prevent PR flood
     open-pull-requests-limit: 3
-    # ADDITIONAL ignored dependencies for stability
+    # ADDITIONAL ignored dependencies for stability. Every entry is an object:
+    # `- "name"` is not the documented shape and is silently a no-op, which is why
+    # these five were still being proposed.
     ignore:
-      - "eslint"                # Stable, well-maintained
-      - "typescript"            # Stable major version
-      - "webpack"               # Stable major version
-      - "react"                 # Framework core, test before updating
-      - "react-dom"             # Framework core, test before updating
+      - dependency-name: "eslint"        # Stable, well-maintained
+      - dependency-name: "typescript"    # Stable major version
+      - dependency-name: "webpack"       # Stable major version
+      - dependency-name: "react"         # Framework core, test before updating
+      - dependency-name: "react-dom"     # Framework core, test before updating
       # `next` is deliberately NOT ignored wholesale: it carries security patches
       # inside a major (16.1.6 -> 16.4.6 closed two criticals) and the ignore list
       # was why the shipped image sat on a vulnerable version. Majors still wait
       # for a human.
       - dependency-name: "next"
         versions: [">=17"]
-      - "drizzle-kit"           # Database tool, careful updates
+      - dependency-name: "drizzle-kit"   # Database tool, careful updates
       # esbuild resolves to two copies: drizzle-kit pulls 0.18.20 through the
       # deprecated @esbuild-kit/core-utils chain, and tsx pulls a current one for
       # its own transform. Dependabot cannot find a patched path for 0.18.20, so
@@ -35,8 +37,10 @@ updates:
       - dependency-name: "esbuild"
     target-branch: "develop"
     versioning-strategy: increase
-    allow:
-      - dependency-type: "direct"
+    # No `allow: dependency-type: direct` here. For npm that hides every transitive
+    # dependency from security updates (there is no `indirect` type to allow), which is
+    # how the tar/minimatch jobs kept failing instead of proposing a fix. The ignore
+    # list plus the three-PR limit is what keeps the noise down.
     commit-message:
       include: "scope"
       
