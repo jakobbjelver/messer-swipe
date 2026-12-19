@@ -28,8 +28,15 @@ export function StatusBadge({
   ...props
 }: React.ComponentProps<typeof Badge> & { status: Status }) {
   const { Icon, tone } = STATUS[status];
+  // §18's geometry lives here, not in the badge atom: every app patches the atom to its own habits,
+  // so a status chip inherited from it read as a different chip in every app. Sentence case, Golos
+  // 600 at 12px with 1.4 leading, one height, one gap — the block is the spec.
   return (
-    <Badge variant="outline" className={`${tone} ${className ?? ""}`.trim()} {...props}>
+    <Badge
+      variant="outline"
+      className={`h-5 gap-1.5 rounded-none px-2 text-[12px] font-semibold leading-[1.4] ${tone} ${className ?? ""}`.trim()}
+      {...props}
+    >
       <Icon aria-hidden="true" />
       {children}
     </Badge>
